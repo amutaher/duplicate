@@ -18,10 +18,10 @@
 									<select class="form-control" id="source-role" name="source_role" required>
 										<option value="">{{ _("Select a role to duplicate") }}</option>
 										{% for role in roles %}
-										<option value="{{ role.name }}" 
+										<option value="{{ role.name|e }}" 
 												data-permissions="{{ role.permission_count }}"
 												{% if role.disabled %}data-disabled="true"{% endif %}>
-											{{ role.name }} 
+											{{ role.name|e }} 
 											{% if role.permission_count %}({{ role.permission_count }} permissions){% endif %}
 											{% if role.disabled %}(Disabled){% endif %}
 										</option>
@@ -84,7 +84,7 @@
 									<select class="form-control bulk-source-role" name="bulk_source_role[]">
 										<option value="">{{ _("Select source role") }}</option>
 										{% for role in roles %}
-										<option value="{{ role.name }}">{{ role.name }}</option>
+										<option value="{{ role.name|e }}">{{ role.name|e }}</option>
 										{% endfor %}
 									</select>
 								</div>
@@ -119,7 +119,9 @@
 	</div>
 </div>
 
+<div class="container my-3"><label><input type="checkbox" id="include-pages"> {{ _("Include Page access (applies to single and bulk replication; may allow operational actions)") }}</label> <a href="/app/bulk-role-permissions">{{ _("Bulk Role Permissions") }}</a></div>
 <script>
+const safeText = v => $("<div>").text(v == null ? "" : String(v)).html();
 $(document).ready(function() {
 	// Auto-suggest new role name based on source role
 	$('#source-role').change(function() {
@@ -145,12 +147,12 @@ $(document).ready(function() {
 				if (r.message) {
 					const data = r.message;
 					let html = `
-						<p><strong>Role Name:</strong> ${data.role.role_name}</p>
+						<p><strong>Role Name:</strong> ${safeText(data.role.role_name)}</p>
 						<p><strong>Desk Access:</strong> ${data.role.desk_access ? 'Yes' : 'No'}</p>
 						<p><strong>Two Factor Auth:</strong> ${data.role.two_factor_auth ? 'Yes' : 'No'}</p>
 						<p><strong>Total Permissions:</strong> ${data.total_permissions}</p>
 						<p><strong>DocType Permissions:</strong> ${data.doctype_permissions.length}</p>
-						<p><strong>Custom Permissions:</strong> ${data.custom_permissions.length}</p>
+						<p><strong>Custom Permissions:</strong> ${data.custom_permissions.length}</p><p><strong>Pages:</strong> ${data.pages.length} · <strong>Reports:</strong> ${data.reports.length}</p>
 					`;
 					$('#role-info').html(html);
 					$('#role-details').show();
@@ -176,10 +178,12 @@ $(document).ready(function() {
 		
 		frappe.call({
 			method: 'duplicate.api.role_utils.duplicate_role',
+            error: () => $('#duplicate-btn').prop('disabled',false).text('Replicate Role'),
 			args: {
 				source_role: sourceRole,
 				new_role_name: newRoleName,
-				copy_permissions: copyPermissions
+				copy_permissions: copyPermissions,
+                include_pages: $("#include-pages").is(":checked")
 			},
 			callback: function(r) {
 				$('#duplicate-btn').prop('disabled', false).html('<i class="fa fa-copy"></i> Easy Duplicate Role');
@@ -187,7 +191,7 @@ $(document).ready(function() {
 				if (r.message) {
 					const result = r.message;
 					let alertClass = result.success ? 'alert-success' : 'alert-danger';
-					let html = `<div class="alert ${alertClass}">${result.message}</div>`;
+					let html = `<div class="alert ${alertClass}">${safeText(result.message)}</div>`;
 					
 					$('#result-message').html(html);
 					$('#result-container').show();
@@ -212,9 +216,7 @@ $(document).ready(function() {
 					<div class="col-md-5">
 						<select class="form-control bulk-source-role" name="bulk_source_role[]">
 							<option value="">{{ _("Select source role") }}</option>
-							{% for role in roles %}
-							<option value="{{ role.name }}">{{ role.name }}</option>
-							{% endfor %}
+							${$("#source-role").html()}
 						</select>
 					</div>
 					<div class="col-md-5">
@@ -259,7 +261,8 @@ $(document).ready(function() {
 				rolesData.push({
 					source_role: sourceRole,
 					new_role_name: newName,
-					copy_permissions: true
+					copy_permissions: true,
+                    include_pages: $("#include-pages").is(":checked")
 				});
 			} else if (sourceRole || newName) {
 				hasError = true;
@@ -280,6 +283,7 @@ $(document).ready(function() {
 		
 		frappe.call({
 			method: 'duplicate.api.role_utils.bulk_duplicate_roles',
+            error: () => $('#bulk-duplicate-btn').prop('disabled',false).text('Bulk Duplicate'),
 			args: { roles_data: rolesData },
 			callback: function(r) {
 				$('#bulk-duplicate-btn').prop('disabled', false).html('<i class="fa fa-copy"></i> Bulk Duplicate');
@@ -290,7 +294,7 @@ $(document).ready(function() {
 						const result = item.result;
 						let alertClass = result.success ? 'alert-success' : 'alert-danger';
 						html += `<div class="alert ${alertClass} py-2">
-							<strong>${item.source_role} → ${item.new_role_name}:</strong> ${result.message}
+							<strong>${safeText(item.source_role)} → ${safeText(item.new_role_name)}:</strong> ${safeText(result.message)}
 						</div>`;
 					});
 					

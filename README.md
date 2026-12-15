@@ -1,285 +1,80 @@
-# Easy Duplicate Role
+# Duplicate — Frappe v15 permission administration
 
-A comprehensive role duplication system for Frappe applications that allows you to easily duplicate roles with all their permissions, user permissions, and settings.
+Version 0.1.2. A Frappe custom app for bulk role permissions, role replication and managed User Permissions. The target framework is Frappe v15; other major versions have not been validated. ERPNext is not required by the core permission engine.
 
-## Features
+## Bulk Role Permissions
 
-- **🔄 Complete Role Duplication**: Clone roles with all permissions, settings, and configurations
-- **👥 User Permission Cloning**: Duplicate user-specific permissions and restrictions
-- **🎯 Smart Permission Management**: Automatically handles complex permission structures
-- **🔍 Real-time Validation**: Prevents duplicate role names and validates permissions
-- **📊 Detailed Reporting**: Shows comprehensive results with success/failure counts
-- **🖥️ Multiple Interfaces**: Web interface, form buttons, and programmatic access
+As Administrator or System Manager, open Desk at `/app/bulk-role-permissions` (also available from a Role form). New Role is the default; enter a unique role name. Enable **Edit Existing** above the role field to select an existing Role using the native Link control. The server enforces this distinction. After creating a role, the page switches to Edit Existing for verification. The Audit preset grants Read, Report and Export at level 0; Single DocTypes receive Read only. Optional higher field levels receive Read only. The Custom preset allows supported permission flags to be selected explicitly. Preview first, select the desired resources, then apply. The preview shows the target role's before/after permissions, change actions, skips and pre-existing duplicates. A changed snapshot requires a fresh preview. An operation log records the plan and actor.
 
-## Quick Start
+### Data Export-style dynamic filters (v0.1.2)
 
-### 1. Role Duplication
+The tool uses Frappe v15's native `frappe.ui.FilterGroup`, `Filter` and field controls, scoped to metadata on the selected resource types. Choose resource types first; each active type has a separate collapsible filter builder with **Add a Filter** and **Clear Filters**. Select a field, operator and value for each condition. The fields and value controls depend on the selected resource and field type.
 
-#### Using the Role Form
-1. Navigate to any **Role** document (e.g., HR Manager, Delivery Manager)
-2. Click the **"Easy Duplicate Role"** button in the toolbar
-3. Enter the new role name
-4. The system will create a complete copy with all permissions
+The Desk interface has no static resource filters. All filtering is done through the selected types’ dynamic groups. Add a Filter starts with **ID / Equals / native Link** (DocType, Report or Page). Underlying fieldname is `name`. Each group uses AND, just like Data Export. Use `In` for alternatives within one field; there are no arbitrary OR groups or child-table joins. An empty group explicitly displays “All eligible” and matches every eligible resource of that type. Deselect any resource type you do not intend to modify. Inactive domains remain excluded by default; framework exclusions and Page opt-in remain enforced. Incomplete or unsupported filter conditions are rejected server-side.
 
-![Role Form with Easy Duplicate Role Button](screenshots/role-form.png)
+Example: choose DocTypes and Reports, then set DocType `Module In Accounts, Stock` and `Is Single Equals No`; separately set Report `Report Type Equals Script Report` and `Ref DocType In Sales Invoice, Purchase Invoice`. To select a single resource, use `ID Equals` and choose its name from the Link suggestions. Metadata filters do not filter transaction records, such as Sales Invoices themselves.
 
-#### Using the Role Duplicate DocType
-1. Go to **Role Duplicate** list
-2. Create a new **Role Duplicate** document
-3. Select the **Source Role** (e.g., "Delivery Manager")
-4. Enter the **New Role Name** (e.g., "Delivery Manager Copy")
-5. Click **"Load Permissions"** to preview all permissions
-6. Click **"Create New Role"** to complete the duplication
+The preview defaults to changed resources, with summary counts, search by resource name/type/module, action and resource-type filters, 25/50/100-row pages, selection across all pages, and an expandable exclusion list. Only selected changed rows can be applied. Changing scope, rights or role invalidates the preview. The server recalculates and validates the filtered scope during apply. The old API filter keys remain supported for callers from v0.1.0; `resource_filters` is an optional map from resource type to native `[doctype, fieldname, operator, value]` tuples. Legacy scope keys, including `target_state`, `override_state` and `include_inactive`, remain API-only for backwards compatibility. The new optional `role_mode` key is `New` or `Existing`; if omitted, the old `create_role` semantics are retained.
 
-![Role Duplicate Form](screenshots/role-duplicate-form.png)
+Child tables, framework-protected DocTypes, system pages and disabled reports are excluded. Page access is off by default and requires explicit acknowledgement. Existing unrestricted Pages/Reports are not restricted by creating a custom override. Ambiguous override records are skipped for manual review.
 
-### 2. User Permission Management
+### Permission semantics
 
-#### Using User Permission Manager
-1. Navigate to **User Permission Manager**
-2. Create a new document with:
-   - **Alias Name**: Friendly identifier
-   - **Applied User**: Target user email
-3. Add permission details in the **User Permission Details** table:
-   - **Allow**: Document type (e.g., Customer Group, Warehouse)
-   - **For Value**: Specific value (e.g., Commercial, Stores - GE)
-   - Configure access levels (Apply To All Documents, Is Default, Hide Descendants)
+* Standard DocPerm rows are never edited. Native `setup_custom_perms` copies the standard baseline only when no Custom DocPerm rows exist. Existing effective custom rows are preserved for other roles, including their owner-only rules and existing duplicates.
+* Audit normalizes the selected role to a single permission row per level, removes duplicate target rows, and removes additional rights in selected DocTypes. Existing higher-level Audit rows are normalized to Read only; enabling higher field levels also grants Read at additional levels defined in metadata. Custom mode applies the chosen rules at selected levels. Audit is not an explicit deny against permissions from other roles.
+* Page and Report overrides use Custom Role with Has Role child rows. Existing custom roles are retained. When creating an override, copy the existing standard roles first. Reports keep their reference DocType; Prepared Report configuration is untouched. Page and Report access are not per-action read-only grants.
+* Identical-key source DocType rules during replication are merged using the union of flags; owner-only and unrestricted rows remain separate. Duplicate source Page/Report role entries do not produce duplicate target assignments. Existing unrelated duplicates are reported, not repaired. Replication uses effective source permissions, not the union of standard and custom DocPerm.
+* No permissions are automatically assigned to users, role profiles, workspaces or user types. Data-level permissions, report-specific checks and custom app methods still apply. Review sensitive reports and Page server methods before granting access.
 
-![User Permission Manager](screenshots/user-permission-manager.png)
+## Replicate Role
 
-## Installation
+Open a Role and choose Actions → Replicate Role (or the existing Easy Duplicate Role entry). Preview the source permissions, choose a new name, and decide whether to include Pages and Reports. Pages are opt-in in the Desk interface. The existing Role Duplicate DocType remains available; its permission preview is now read-only and the operation uses live source permissions rather than stale child rows. Existing role names cannot be overwritten by replication. The native Role controller replication method delegates to the same service; the legacy website is also retained with administrator checks. Role-level metadata is copied where appropriate; user assignments are not copied.
 
-1. Get the app from the repository:
+CLI (preview is default):
+
 ```bash
-bench get-app https://github.com/your-repo/duplicate
+bench --site SITE duplicate-role "Source Role" "Target Role"
+bench --site SITE duplicate-role "Source Role" "Target Role" --apply
+# Optional: --include-pages, --no-reports, --no-permissions
 ```
 
-2. Install the app on your site:
-```bash
-bench --site [your-site] install-app duplicate
-```
+## User Permission Manager
 
-3. Build assets:
+Existing records are retained. Managed User Permissions are tracked by the app's custom link field, created idempotently during install/migrate. Assignments require System Manager access and explicit scope (all DocTypes or one applicable DocType). The manager does not silently adopt manually created permissions or those owned by another manager. Conflicts abort the operation. Synchronization removes stale rows owned by the manager for its primary user; deactivation does not silently remove existing restrictions. Explicit bulk assignment remains available. Review legacy rows with neither scope selected before saving. Sample fixtures are for disposable test sites only.
+
+## Installation and upgrade
+
+**Test on a staging copy first.** Back up the site database and existing app source. Confirm the installed app and framework with `bench --site SITE list-apps` and `bench version`. If Duplicate is already present, merge the package into its existing `apps/duplicate` checkout, retaining `.git` and local changes. Review the diff before replacing locally customized files. For a fresh install, place the supplied source in a Git repository, install it using the usual `bench get-app` workflow, then `bench --site SITE install-app duplicate`.
+
+For an existing installation, from the bench directory after updating the source:
+
 ```bash
+bench --site SITE backup --with-files
+# Back up apps/duplicate separately before replacing source.
+# After extracting and reviewing the package:
+rsync -a --exclude=.git /path/to/extracted/duplicate/ apps/duplicate/
+bench --site SITE migrate
 bench build --app duplicate
+bench --site SITE clear-cache
+bench restart
 ```
 
-## Usage Examples
+Use the appropriate restart procedure for your deployment. Review other apps' `override_doctype_class` hooks for Role before deployment: Frappe v15 does not compose multiple overrides. The app serializes its own permission operations but does not lock out the native manager or other apps; use a maintenance window and avoid concurrent permission edits. The operation log is not a one-click rollback feature; restore from a verified backup if required. Historical standard permission mutations cannot be reconstructed from this app alone.
 
-### Scenario 1: Creating Department-Specific Roles
-```
-Source Role: "HR Manager" 
-New Role: "HR Manager - Mumbai Branch"
-Result: Complete role with all HR permissions for Mumbai operations
-```
+## Validation
 
-### Scenario 2: Warehouse-Specific Access
-```
-User: warehouse.manager@company.com
-Permissions: 
-- Customer Group: Commercial (Apply to All Documents)
-- Warehouse: Stores - GE (Default access)
-```
+Offline regression tests: `PYTHONPATH=. python tests/test_permission_engine.py`. Python syntax, JavaScript syntax, JSON and template parsing were checked. Frappe integration tests are included for a test site with this app installed; they have not been run in a live bench in the package-building environment. Use the acceptance checklist in CHANGELOG.md before production.
 
-### Scenario 3: Manager Role Variations
-```
-Source: "Delivery Manager"
-Target: "Delivery Manager Copy"
-Permissions Copied: Delivery Note, Delivery Settings, Delivery Trip, Driver, Serial and Batch Bundle
-```
+## Frappe v15 references
 
-## Technical Details
+- https://github.com/frappe/frappe/blob/v15.130.0/frappe/core/doctype/data_export/data_export.js
+- https://github.com/frappe/frappe/blob/v15.130.0/frappe/public/js/frappe/ui/filters/filter_list.js
+- https://github.com/frappe/frappe/blob/v15.130.0/frappe/public/js/frappe/ui/filters/filter.js
+- https://github.com/frappe/frappe/blob/version-15/frappe/permissions.py
+- https://github.com/frappe/frappe/blob/version-15/frappe/model/meta.py
+- https://github.com/frappe/frappe/blob/version-15/frappe/core/doctype/role/role.py
+- https://github.com/frappe/frappe/blob/version-15/frappe/core/doctype/role_permission_for_page_and_report/role_permission_for_page_and_report.py
+- https://github.com/frappe/frappe/blob/version-15/frappe/core/doctype/page/page.py
+- https://github.com/frappe/frappe/blob/version-15/frappe/core/doctype/report/report.py
 
-### Role Permissions Handled
-- ✅ **Read/Write/Create/Delete** permissions
-- ✅ **Submit/Cancel/Amend** permissions  
-- ✅ **Report/Export/Print** permissions
-- ✅ **Email/Share** permissions
-- ✅ **If Owner** restrictions
-- ✅ **Set User Permissions** capabilities
-
-### User Permission Types
-- ✅ **Document-level restrictions** (Customer, Supplier, etc.)
-- ✅ **Value-based access** (Warehouse, Cost Center, etc.)
-- ✅ **Hierarchical permissions** with descendant control
-- ✅ **Default permission assignment**
-- ✅ **Apply to all documents** settings
-
-### Validation Features
-- 🔍 **Duplicate role name prevention**
-- 🔍 **Permission consistency checks**
-- 🔍 **User existence validation**
-- 🔍 **Real-time conflict detection**
-
-## CLI Commands
-
-The app provides several command-line utilities for role management:
-
-### Role Duplication Commands
-
-```bash
-# Duplicate a role with all permissions
-bench duplicate-role "HR Manager" "HR Manager Copy"
-
-# Duplicate a role without copying permissions
-bench duplicate-role "HR Manager" "HR Manager Copy" --no-permissions
-
-# List all roles with their details
-bench list-roles
-
-# List roles with permission counts
-bench list-roles --with-permissions
-
-# Show detailed permissions for a specific role
-bench role-permissions "HR Manager"
-```
-
-### Command Examples
-
-```bash
-# Example 1: Create a department-specific role
-bench duplicate-role "Sales Manager" "Sales Manager - Mumbai"
-
-# Example 2: View role permission summary
-bench list-roles --with-permissions
-# Output:
-# Roles with Permission Summary:
-# --------------------------------
-# Role Name                    Permissions  Desk Access  Status
-# HR Manager                   45           Yes          Active
-# Sales Manager                32           Yes          Active
-# ...
-
-# Example 3: Audit role permissions
-bench role-permissions "HR Manager"
-# Shows detailed permission breakdown with DocTypes and access levels
-```
-
-## API Reference
-
-### Programmatic Usage
-
-```python
-import frappe
-
-# Create role duplicate document
-doc = frappe.new_doc('Role Duplicate')
-doc.source_role = 'HR Manager'
-doc.new_role_name = 'HR Manager Copy'
-doc.description = 'Copy of HR Manager role for testing'
-
-# Load permissions from source role
-doc.load_source_role_permissions()
-print(f'Loaded {len(doc.role_permissions)} permissions')
-
-# Create the new role with all permissions
-result = doc.create_new_role()
-print(f'Result: {result}')
-```
-
-### API Endpoints
-
-```javascript
-// Load permissions from source role
-frappe.call({
-    method: 'duplicate.duplicate.doctype.role_duplicate.role_duplicate.load_role_permissions',
-    args: {
-        source_role: 'HR Manager',
-        role_duplicate_name: 'ROLE-DUP-2025-00001'
-    }
-});
-
-// Create new role from duplicate
-frappe.call({
-    method: 'duplicate.duplicate.doctype.role_duplicate.role_duplicate.create_role_from_duplicate',
-    args: {
-        role_duplicate_name: 'ROLE-DUP-2025-00001'
-    }
-});
-```
-
-## DocTypes Included
-
-### Primary DocTypes
-- **Role Duplicate**: Main interface for role duplication
-- **User Permission Manager**: Enhanced user permission management
-
-### Child DocTypes
-- **Role Duplicate Permissions**: Stores individual permission details
-- **User Permission Details**: Manages user-specific access controls
-
-## Troubleshooting
-
-### Common Issues
-
-**Q: Role creation shows "Network/Server Error"**
-A: Check browser console for detailed error messages. Verify API endpoints are accessible and CSRF tokens are valid.
-
-**Q: Only some permissions are copied**
-A: Check for DocTypes that don't exist in the target environment. The system will skip non-existent DocTypes and report them.
-
-**Q: User permissions not applying**
-A: Verify the user exists and has the necessary base permissions. User permissions are restrictions, not grants.
-
-**Q: Installation fails with "Can't pickle function" error**
-A: This has been resolved in recent versions. The issue was caused by command objects in hooks.py. Update to the latest version which uses Frappe's command auto-discovery.
-
-**Q: Tests fail with "Allow must be set first" validation error**
-A: This has been completely resolved across all test methods by implementing proper Dynamic Link field validation handling. The issue occurred when the `allow` field wasn't set before the `for_value` field, or when test data like `_Test Company` didn't exist. The latest version includes comprehensive test data creation and proper field ordering for all test scenarios.
-
-### Debug Mode
-
-Enable debug logging in browser console to see detailed API call information:
-```javascript
-// Check browser console for detailed logs when using the interface
-```
-
-## Requirements
-
-- **Frappe Framework**: v14.0.0 or higher
-- **Python**: 3.8+
-- **Database**: MySQL/MariaDB or PostgreSQL
-
-## License
-
-MIT License - see LICENSE file for details
-
-## Support
-
-For issues and feature requests, please create an issue in the GitHub repository.
-
-## Contributing
-
-This app uses `pre-commit` for code formatting and linting. Please [install pre-commit](https://pre-commit.com/#installation) and enable it for this repository:
-
-```bash
-cd apps/duplicate
-pre-commit install
-```
-
-Pre-commit is configured to use the following tools for checking and formatting your code:
-
-- ruff
-- eslint
-- prettier
-- pyupgrade
-
-### CI
-
-This app uses GitHub Actions for CI with comprehensive testing. The following workflows are configured:
-
-- **CI**: Installs this app and runs unit tests on every push to `main` branch and pull requests
-- **Linters**: Runs [Frappe Semgrep Rules](https://github.com/frappe/semgrep-rules) and [pip-audit](https://pypi.org/project/pip-audit/) on every pull request
-
-#### Recent CI Fixes (September 2025)
-- ✅ **Fixed Pickling Error**: Resolved `_pickle.PicklingError` in app installation caused by command object registration in hooks.py
-- ✅ **Fixed All Test Failures**: Completely resolved "Allow must be set first" validation errors across all 4 test methods by implementing proper Dynamic Link field handling and comprehensive test data setup
-- ✅ **Improved Test Reliability**: Enhanced test data setup and cleanup to handle edge cases in CI environments, including robust company creation and field validation for all test scenarios
-- ✅ **Command Auto-Discovery**: Updated command registration to use Frappe's built-in auto-discovery mechanism
-
-All tests now pass successfully in the CI environment with proper MariaDB setup and complete app installation workflow.
-
-
-### License
-
-mit
+Original app license: MIT (see license.txt).

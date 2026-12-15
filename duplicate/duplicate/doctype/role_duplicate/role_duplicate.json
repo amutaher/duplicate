@@ -10,6 +10,8 @@
   "source_role",
   "new_role_name",
   "column_break_3",
+  "include_pages",
+  "include_reports",
   "description",
   "is_active",
   "section_break_5",
@@ -65,7 +67,9 @@
    "fieldname": "role_permissions",
    "fieldtype": "Table",
    "label": "Role Permissions",
-   "options": "Role Duplicate Permissions"
+   "options": "Role Duplicate Permissions",
+   "read_only": 1,
+   "description": "Read-only snapshot. Replication uses live effective permissions and a fresh preview."
   },
   {
    "fieldname": "section_break_7",
@@ -75,11 +79,23 @@
    "fieldname": "create_role_button",
    "fieldtype": "Button",
    "label": "Create New Role"
+  },
+  {
+   "fieldname": "include_pages",
+   "fieldtype": "Check",
+   "label": "Copy Page Access (may allow actions)",
+   "default": "0"
+  },
+  {
+   "fieldname": "include_reports",
+   "fieldtype": "Check",
+   "label": "Copy Report Access",
+   "default": "1"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2025-08-19 11:41:40.715641",
+ "modified": "2026-12-15 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Duplicate",
  "name": "Role Duplicate",

@@ -142,7 +142,7 @@ doctype_js = {
 
 doc_events = {
 	"User Permission": {
-		"before_delete": "duplicate.duplicate.doctype.user_permission_manager.user_permission_manager.prevent_managed_permission_deletion"
+		"on_trash": "duplicate.duplicate.doctype.user_permission_manager.user_permission_manager.prevent_managed_permission_deletion"
 	}
 }
 
@@ -248,3 +248,10 @@ doc_events = {
 # Add custom commands to bench
 # Commands are automatically discovered by Frappe from the commands directory
 
+
+# Keep the native Role form RPC on the same implementation as the app.
+override_doctype_class = {"Role": "duplicate.overrides.role.DuplicateRole"}
+
+# Idempotent schema setup; no schema writes in web requests.
+after_install = "duplicate.duplicate.doctype.user_permission_manager.user_permission_manager.ensure_tracking_field"
+after_migrate = "duplicate.duplicate.doctype.user_permission_manager.user_permission_manager.ensure_tracking_field"

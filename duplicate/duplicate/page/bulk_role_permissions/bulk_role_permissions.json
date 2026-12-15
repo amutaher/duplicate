@@ -1,0 +1,10 @@
+{
+ "doctype": "Page",
+ "name": "bulk-role-permissions",
+ "page_name": "bulk-role-permissions",
+ "title": "Bulk Role Permissions",
+ "module": "Duplicate",
+ "standard": "Yes",
+ "system_page": 1,
+ "roles": [{"role": "System Manager"}]
+}

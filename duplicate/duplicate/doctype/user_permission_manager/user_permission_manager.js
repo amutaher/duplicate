@@ -1,10 +1,11 @@
+const duplicateManagerEscape = v => $("<div>").text(v == null ? "" : String(v)).html();
 // Copyright (c) 2025, sammish and contributors
 // For license information, please see license.txt
 
 frappe.ui.form.on('User Permission Manager', {
 	refresh: function(frm) {
 		// Add custom buttons
-		if (!frm.is_new()) {
+		if (!frm.is_new() && frappe.user.has_role("System Manager")) {
 			frm.add_custom_button(__('Apply to User'), function() {
 				apply_to_user_direct(frm);
 			});
@@ -19,23 +20,6 @@ frappe.ui.form.on('User Permission Manager', {
 			
 			frm.add_custom_button(__('Check Missing Permissions'), function() {
 				check_missing_permissions(frm);
-			});
-		}
-	},
-	
-	user_field: function(frm) {
-		if (frm.doc.user_field && frm.doc.is_active && frm.doc.user_permission_details.length > 0) {
-			// Auto-apply permissions when user is selected
-			if (!frm.is_new()) {
-				apply_to_user_direct(frm, true); // Silent apply
-			}
-		}
-	},
-	
-	is_active: function(frm) {
-		if (frm.doc.is_active && frm.doc.user_permission_details.length > 0 && frm.doc.user_field) {
-			frappe.confirm(__('Do you want to sync permissions now?'), function() {
-				frm.save();
 			});
 		}
 	}
@@ -82,6 +66,7 @@ function toggle_applicable_for_field(frm, cdt, cdn, row) {
 }
 
 function apply_to_user_direct(frm, silent = false) {
+	if (frm.is_dirty()) { frappe.msgprint(__("Save the manager before applying permissions.")); return; }
 	if (!frm.doc.user_field) {
 		frappe.msgprint(__('Please select an Applied User first'));
 		return;
@@ -143,9 +128,9 @@ function preview_permissions(frm) {
 	
 	frm.doc.user_permission_details.forEach(function(detail) {
 		html += '<tr>';
-		html += '<td>' + (detail.allow || '') + '</td>';
-		html += '<td>' + (detail.for_value || '') + '</td>';
-		html += '<td>' + (detail.applicable_for || 'All') + '</td>';
+		html += '<td>' + duplicateManagerEscape((detail.allow || '')) + '</td>';
+		html += '<td>' + duplicateManagerEscape((detail.for_value || '')) + '</td>';
+		html += '<td>' + duplicateManagerEscape((detail.applicable_for || 'All')) + '</td>';
 		html += '<td>' + (detail.apply_to_all_doctypes ? 'Yes' : 'No') + '</td>';
 		html += '<td>' + (detail.is_default ? 'Yes' : 'No') + '</td>';
 		html += '</tr>';
@@ -154,10 +139,7 @@ function preview_permissions(frm) {
 	html += '</tbody></table>';
 	
 	if (frm.doc.user_field) {
-		html += '<p><strong>' + __('Target User') + ':</strong> ' + frm.doc.user_field + '</p>';
-	}
-	if (frm.doc.apply_to_all_users) {
-		html += '<p><strong>' + __('Target') + ':</strong> All System Users</p>';
+		html += '<p><strong>' + __('Target User') + ':</strong> ' + duplicateManagerEscape(frm.doc.user_field) + '</p>';
 	}
 	
 	html += '</div>';

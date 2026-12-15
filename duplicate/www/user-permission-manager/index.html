@@ -71,16 +71,13 @@
 								{% for manager in managers %}
 								<tr>
 									<td>
-										<strong>{{ manager.manager_name }}</strong>
+										<strong>{{ (manager.manager_name)|e }}</strong>
 									</td>
-									<td>{{ manager.description or 'No description' }}</td>
+									<td>{{ (manager.description or 'No description')|e }}</td>
 									<td>
-										{% if manager.apply_to_all_users %}
-											<span class="badge badge-info">All Users</span>
-										{% else %}
-											<span class="badge badge-secondary">{{ manager.user_field or 'Not Set' }}</span>
-										{% endif %}
-									</td>
+										
+											<span class="badge badge-secondary">{{ (manager.user_field or 'Not Set')|e }}</span>
+										</td>
 									<td>
 										<span class="badge badge-light">{{ manager.permission_count }} permissions</span>
 									</td>
@@ -93,13 +90,13 @@
 									</td>
 									<td>
 										<div class="btn-group btn-group-sm">
-											<button class="btn btn-outline-primary" onclick="viewManager('{{ manager.name }}')">
+											<button class="btn btn-outline-primary" data-manager="{{ manager.name|e }}" onclick="viewManager(this.dataset.manager)">
 												<i class="fa fa-eye"></i>
 											</button>
-											<button class="btn btn-outline-success" onclick="previewManager('{{ manager.name }}')">
+											<button class="btn btn-outline-success" data-manager="{{ manager.name|e }}" onclick="previewManager(this.dataset.manager)">
 												<i class="fa fa-search"></i>
 											</button>
-											<button class="btn btn-outline-info" onclick="applyManager('{{ manager.name }}')">
+											<button class="btn btn-outline-info" data-manager="{{ manager.name|e }}" onclick="applyManager(this.dataset.manager)">
 												<i class="fa fa-play"></i>
 											</button>
 										</div>
@@ -148,7 +145,7 @@
 						<select class="form-control" id="user-select">
 							<option value="">{{ _("Select a user") }}</option>
 							{% for user in users %}
-							<option value="{{ user.name }}">{{ user.full_name or user.name }}</option>
+							<option value="{{ (user.name)|e }}">{{ (user.full_name or user.name)|e }}</option>
 							{% endfor %}
 						</select>
 					</div>
@@ -166,7 +163,7 @@
 				<div class="card-body">
 					{% for perm in stats.common_permissions %}
 					<div class="d-flex justify-content-between align-items-center mb-2">
-						<span>{{ perm.allow }}</span>
+						<span>{{ (perm.allow)|e }}</span>
 						<span class="badge badge-primary">{{ perm.count }}</span>
 					</div>
 					{% endfor %}
@@ -178,9 +175,10 @@
 
 <!-- Modals and JavaScript -->
 <script>
+const safeText = v => $("<div>").text(v == null ? "" : String(v)).html();
 $(document).ready(function() {
 	// Initialize DataTable
-	$('#managers-table').DataTable({
+	if ($.fn.DataTable) $('#managers-table').DataTable({
 		pageLength: 10,
 		order: [[0, 'asc']],
 		columnDefs: [
@@ -190,7 +188,7 @@ $(document).ready(function() {
 });
 
 function viewManager(managerName) {
-	window.open('/app/user-permission-manager/' + managerName, '_blank');
+	window.open('/app/user-permission-manager/' + encodeURIComponent(managerName), '_blank', 'noopener');
 }
 
 function previewManager(managerName) {
@@ -208,8 +206,8 @@ function previewManager(managerName) {
 function showPreviewModal(data) {
 	let html = '<div class="manager-preview">';
 	html += '<h6>Manager Details</h6>';
-	html += '<p><strong>Name:</strong> ' + data.manager_details.manager_name + '</p>';
-	html += '<p><strong>Description:</strong> ' + (data.manager_details.description || 'No description') + '</p>';
+	html += '<p><strong>Name:</strong> ' + safeText(data.manager_details.manager_name) + '</p>';
+	html += '<p><strong>Description:</strong> ' + safeText((data.manager_details.description || 'No description')) + '</p>';
 	html += '<p><strong>Target Users:</strong> ' + data.target_user_count + ' users</p>';
 	
 	if (data.permission_details.length > 0) {
@@ -220,9 +218,9 @@ function showPreviewModal(data) {
 		
 		data.permission_details.forEach(function(perm) {
 			html += '<tr>';
-			html += '<td>' + perm.allow + '</td>';
-			html += '<td>' + perm.for_value + '</td>';
-			html += '<td>' + (perm.applicable_for || 'All DocTypes') + '</td>';
+			html += '<td>' + safeText(perm.allow) + '</td>';
+			html += '<td>' + safeText(perm.for_value) + '</td>';
+			html += '<td>' + safeText((perm.applicable_for || 'All DocTypes')) + '</td>';
 			html += '</tr>';
 		});
 		
@@ -319,9 +317,8 @@ function bulkApplyDialog() {
 			},
 			{
 				fieldname: 'users',
-				fieldtype: 'Table MultiSelect',
-				label: 'Users',
-				options: 'User',
+				fieldtype: 'Small Text',
+				label: 'Users (one email per line)',
 				reqd: 1
 			}
 		],
@@ -333,7 +330,7 @@ function bulkApplyDialog() {
 					method: 'duplicate.api.user_permission_utils.bulk_apply_permission_manager',
 					args: {
 						manager_name: values.manager,
-						user_emails: values.users
+						user_emails: values.users.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 					},
 					freeze: true,
 					callback: function(r) {
@@ -373,7 +370,7 @@ function viewUserPermissions() {
 
 function showUserPermissionsModal(user, data) {
 	let html = '<div class="user-permissions-summary">';
-	html += '<h6>User: ' + user + '</h6>';
+	html += '<h6>User: ' + safeText(user) + '</h6>';
 	html += '<p>Total Permissions: ' + data.total_permissions + '</p>';
 	
 	if (data.managed_permissions.length > 0) {
@@ -384,9 +381,9 @@ function showUserPermissionsModal(user, data) {
 		
 		data.managed_permissions.forEach(function(perm) {
 			html += '<tr>';
-			html += '<td>' + perm.allow + '</td>';
-			html += '<td>' + perm.for_value + '</td>';
-			html += '<td>' + (perm.manager_name || 'Unknown') + '</td>';
+			html += '<td>' + safeText(perm.allow) + '</td>';
+			html += '<td>' + safeText(perm.for_value) + '</td>';
+			html += '<td>' + safeText((perm.manager_name || 'Unknown')) + '</td>';
 			html += '</tr>';
 		});
 		
@@ -401,9 +398,9 @@ function showUserPermissionsModal(user, data) {
 		
 		data.manual_permissions.forEach(function(perm) {
 			html += '<tr>';
-			html += '<td>' + perm.allow + '</td>';
-			html += '<td>' + perm.for_value + '</td>';
-			html += '<td>' + (perm.applicable_for || 'All') + '</td>';
+			html += '<td>' + safeText(perm.allow) + '</td>';
+			html += '<td>' + safeText(perm.for_value) + '</td>';
+			html += '<td>' + safeText((perm.applicable_for || 'All')) + '</td>';
 			html += '</tr>';
 		});
 		

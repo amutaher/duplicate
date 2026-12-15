@@ -1,6 +1,8 @@
+const duplicateUserEscape = v => $("<div>").text(v == null ? "" : String(v)).html();
 // Custom script to add User Permission Manager functionality to User DocType
 frappe.ui.form.on('User', {
 	refresh: function(frm) {
+        if (!frappe.user.has_role("System Manager")) return;
 		// Add User Permission Manager field if it doesn't exist
 		if (!frm.fields_dict.user_permission_manager && !frm.is_new()) {
 			// Add custom button to manage user permissions
@@ -103,8 +105,8 @@ function show_user_permission_manager_dialog(frm) {
 function show_manager_preview(manager_doc) {
 	let html = '<div class="manager-preview">';
 	html += '<h6>' + __('Manager Details') + '</h6>';
-	html += '<p><strong>' + __('Name') + ':</strong> ' + manager_doc.manager_name + '</p>';
-	html += '<p><strong>' + __('Description') + ':</strong> ' + (manager_doc.description || 'No description') + '</p>';
+	html += '<p><strong>' + __('Name') + ':</strong> ' + duplicateUserEscape(manager_doc.manager_name) + '</p>';
+	html += '<p><strong>' + __('Description') + ':</strong> ' + duplicateUserEscape((manager_doc.description || 'No description')) + '</p>';
 	
 	if (manager_doc.user_permission_details && manager_doc.user_permission_details.length > 0) {
 		html += '<h6>' + __('Permissions to be Applied') + '</h6>';
@@ -117,9 +119,9 @@ function show_manager_preview(manager_doc) {
 		
 		manager_doc.user_permission_details.forEach(function(detail) {
 			html += '<tr>';
-			html += '<td>' + (detail.allow || '') + '</td>';
-			html += '<td>' + (detail.for_value || '') + '</td>';
-			html += '<td>' + (detail.applicable_for || 'All DocTypes') + '</td>';
+			html += '<td>' + duplicateUserEscape((detail.allow || '')) + '</td>';
+			html += '<td>' + duplicateUserEscape((detail.for_value || '')) + '</td>';
+			html += '<td>' + duplicateUserEscape((detail.applicable_for || 'All DocTypes')) + '</td>';
 			html += '</tr>';
 		});
 		
@@ -154,9 +156,9 @@ function show_applied_managers(frm) {
 				
 				r.message.forEach(function(manager) {
 					html += '<tr>';
-					html += '<td>' + (manager.manager_name || 'Unknown') + '</td>';
-					html += '<td>' + (manager.description || 'No description') + '</td>';
-					html += '<td><a href="/app/user-permission-manager/' + manager.user_permission_manager + '" target="_blank">View</a></td>';
+					html += '<td>' + duplicateUserEscape((manager.manager_name || 'Unknown')) + '</td>';
+					html += '<td>' + duplicateUserEscape((manager.description || 'No description')) + '</td>';
+					html += '<td><a href="/app/user-permission-manager/' + encodeURIComponent(manager.user_permission_manager) + '" target="_blank">View</a></td>';
 					html += '</tr>';
 				});
 				
@@ -185,7 +187,7 @@ function load_permission_managers_info(frm) {
 			if (r.message && r.message.length > 0) {
 				let manager_names = r.message.map(m => m.manager_name || 'Unknown').join(', ');
 				frm.dashboard.add_comment(
-					__('Applied Permission Managers: ') + manager_names,
+					__('Applied Permission Managers: ') + duplicateUserEscape(manager_names),
 					'blue'
 				);
 			}

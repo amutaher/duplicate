@@ -63,7 +63,7 @@ def create_sample_permission_managers():
 		{
 			"manager_name": "Global Admin Manager",
 			"description": "Global permissions for admin users",
-			"apply_to_all_users": 1,
+			"user_field": "admin@example.com",
 			"permissions": [
 				{
 					"allow": "Company",
@@ -86,8 +86,6 @@ def create_sample_permission_managers():
 			if "user_field" in manager_data:
 				manager.user_field = manager_data["user_field"]
 			
-			if manager_data.get("apply_to_all_users"):
-				manager.apply_to_all_users = 1
 			
 			manager.is_active = 1
 			
@@ -127,7 +125,7 @@ def demonstrate_permission_manager():
 	print("-" * 30)
 	
 	managers = frappe.get_all("User Permission Manager",
-		fields=["name", "manager_name", "description", "is_active", "user_field", "apply_to_all_users"],
+		fields=["name", "manager_name", "description", "is_active", "user_field"],
 		order_by="manager_name"
 	)
 	
@@ -136,8 +134,6 @@ def demonstrate_permission_manager():
 		print(f"    Description: {manager.description}")
 		if manager.user_field:
 			print(f"    Target User: {manager.user_field}")
-		elif manager.apply_to_all_users:
-			print(f"    Target: All Users")
 		print(f"    Status: {'Active' if manager.is_active else 'Inactive'}")
 		
 		# Show permission details
